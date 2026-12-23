@@ -1,0 +1,14 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "ingredients": [
+    "minecraft:closed_eyeblossom",
+    "minecraft:amethyst_shard"
+  ],
+  "result": {
+    "id": "minecraft:closed_eyeblossom",
+    "count": 1,
+    "components": {
+      "minecraft:enchantments": { "thevoice:the_voice": 1 }
+    }
+  }
+}
