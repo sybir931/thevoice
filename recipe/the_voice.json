@@ -1,0 +1,15 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "pattern": [" A ", "AEA", " A "],
+  "key": {
+    "A": "minecraft:amethyst_shard",
+    "E": "minecraft:closed_eyeblossom"
+  },
+  "result": {
+    "id": "minecraft:closed_eyeblossom",
+    "count": 1,
+    "components": {
+      "minecraft:enchantments": { "thevoice:the_voice": 1 }
+    }
+  }
+}
