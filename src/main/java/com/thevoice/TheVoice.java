@@ -5,10 +5,6 @@ import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
 import net.minecraft.commands.arguments.EntityAnchorArgument;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.network.chat.Component;
-import net.minecraft.ChatFormatting;
-import net.minecraft.network.protocol.game.ClientboundSetSubtitleTextPacket;
-import net.minecraft.network.protocol.game.ClientboundSetTitleTextPacket;
-import net.minecraft.network.protocol.game.ClientboundSetTitlesAnimationPacket;
 import net.minecraft.resources.Identifier;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.server.MinecraftServer;
@@ -47,6 +43,7 @@ public class TheVoice implements ModInitializer {
                 if (isVoice(p.getMainHandItem()) || isVoice(p.getOffhandItem())) HOLDERS.add(p.getUUID());
             }
             tickOrders(s);
+            tickTyping(s);
         });
     }
 
@@ -72,6 +69,29 @@ public class TheVoice implements ModInitializer {
             Map.entry("absorption", MobEffects.ABSORPTION),
             Map.entry("fatigue", MobEffects.MINING_FATIGUE));
 
+    private record Typing(String text, int tick) {}
+    private static final Map<UUID, Typing> TYPING = new HashMap<>();
+
+    /** Shows one more letter above the hotbar every 2 ticks. */
+    private static void tickTyping(MinecraftServer s) {
+        var it = TYPING.entrySet().iterator();
+        while (it.hasNext()) {
+            var entry = it.next();
+            Typing typing = entry.getValue();
+            ServerPlayer player = s.getPlayerList().getPlayer(entry.getKey());
+            int letters = typing.tick() / 2 + 1;
+            if (player == null || letters > typing.text().length()) {
+                it.remove();
+                continue;
+            }
+            if (typing.tick() % 2 == 0) {
+                String cursor = letters < typing.text().length() ? "_" : "";
+                player.displayClientMessage(Component.literal(typing.text().substring(0, letters) + cursor), true);
+            }
+            entry.setValue(new Typing(typing.text(), typing.tick() + 1));
+        }
+    }
+
     /** Runs on the server thread. */
     static void command(UUID speakerId, String text) {
         ServerPlayer master = server.getPlayerList().getPlayer(speakerId);
@@ -90,20 +110,7 @@ public class TheVoice implements ModInitializer {
             if (action != null) break;
         }
         if (action == null) return;
-        // Spaced letters that fade from pink to blue
-        var line = Component.literal("\u00ab ").withStyle(ChatFormatting.GRAY);
-        String word = action.toUpperCase(Locale.ROOT);
-        for (int i = 0; i < word.length(); i++) {
-            float t = i / (float) Math.max(1, word.length() - 1);
-            int rgb = ((int) (255 - 175 * t) << 16) | ((int) (110 + 110 * t) << 8) | 255;
-            line.append(Component.literal(word.charAt(i) + (i < word.length() - 1 ? " " : ""))
-                    .withStyle(style -> style.withColor(rgb)));
-        }
-        line.append(Component.literal(" \u00bb").withStyle(ChatFormatting.GRAY));
-        // An empty title with a subtitle gives medium-sized text
-        master.connection.send(new ClientboundSetTitlesAnimationPacket(3, 20, 10));
-        master.connection.send(new ClientboundSetSubtitleTextPacket(line));
-        master.connection.send(new ClientboundSetTitleTextPacket(Component.empty()));
+        TYPING.put(speakerId, new Typing("The Voice: " + action.toUpperCase(Locale.ROOT), 0));
 
         ServerLevel level = (ServerLevel) master.level();
         for (LivingEntity e : level.getEntitiesOfClass(LivingEntity.class,
