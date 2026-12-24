@@ -90,21 +90,20 @@ public class TheVoice implements ModInitializer {
             if (action != null) break;
         }
         if (action == null) return;
-        ChatFormatting color = switch (action) {
-            case "damage", "attack", "burn" -> ChatFormatting.DARK_RED;
-            case "stop", "sleep", "slow" -> ChatFormatting.AQUA;
-            case "jump", "fly", "faster", "free" -> ChatFormatting.GREEN;
-            default -> ChatFormatting.GOLD;
-        };
-        // "xx" in OBFUSCATED style shows as flickering magic letters
-        Component title = Component.literal("xx ").withStyle(ChatFormatting.DARK_PURPLE, ChatFormatting.OBFUSCATED)
-                .append(Component.literal(action.toUpperCase(Locale.ROOT)).withStyle(style ->
-                        style.withColor(color).withBold(true).withObfuscated(false)))
-                .append(Component.literal(" xx").withStyle(ChatFormatting.DARK_PURPLE, ChatFormatting.OBFUSCATED));
+        // Spaced letters that fade from pink to blue
+        var line = Component.literal("\u00ab ").withStyle(ChatFormatting.GRAY);
+        String word = action.toUpperCase(Locale.ROOT);
+        for (int i = 0; i < word.length(); i++) {
+            float t = i / (float) Math.max(1, word.length() - 1);
+            int rgb = ((int) (255 - 175 * t) << 16) | ((int) (110 + 110 * t) << 8) | 255;
+            line.append(Component.literal(word.charAt(i) + (i < word.length() - 1 ? " " : ""))
+                    .withStyle(style -> style.withColor(rgb)));
+        }
+        line.append(Component.literal(" \u00bb").withStyle(ChatFormatting.GRAY));
+        // An empty title with a subtitle gives medium-sized text
         master.connection.send(new ClientboundSetTitlesAnimationPacket(3, 20, 10));
-        master.connection.send(new ClientboundSetSubtitleTextPacket(Component.literal("\u2726 The Voice has spoken \u2726")
-                .withStyle(ChatFormatting.LIGHT_PURPLE, ChatFormatting.ITALIC)));
-        master.connection.send(new ClientboundSetTitleTextPacket(title));
+        master.connection.send(new ClientboundSetSubtitleTextPacket(line));
+        master.connection.send(new ClientboundSetTitleTextPacket(Component.empty()));
 
         ServerLevel level = (ServerLevel) master.level();
         for (LivingEntity e : level.getEntitiesOfClass(LivingEntity.class,
