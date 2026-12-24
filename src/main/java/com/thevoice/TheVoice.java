@@ -5,6 +5,10 @@ import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
 import net.minecraft.commands.arguments.EntityAnchorArgument;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.network.chat.Component;
+import net.minecraft.ChatFormatting;
+import net.minecraft.network.protocol.game.ClientboundSetSubtitleTextPacket;
+import net.minecraft.network.protocol.game.ClientboundSetTitleTextPacket;
+import net.minecraft.network.protocol.game.ClientboundSetTitlesAnimationPacket;
 import net.minecraft.resources.Identifier;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.server.MinecraftServer;
@@ -51,6 +55,23 @@ public class TheVoice implements ModInitializer {
                 && stack.getEnchantments().keySet().stream().anyMatch(e -> e.is(VOICE));
     }
 
+    /** Say one of these names to give that effect. */
+    private static final Map<String, net.minecraft.core.Holder<net.minecraft.world.effect.MobEffect>> EFFECTS = Map.ofEntries(
+            Map.entry("poison", MobEffects.POISON),
+            Map.entry("wither", MobEffects.WITHER),
+            Map.entry("weakness", MobEffects.WEAKNESS),
+            Map.entry("strength", MobEffects.STRENGTH),
+            Map.entry("regeneration", MobEffects.REGENERATION),
+            Map.entry("blindness", MobEffects.BLINDNESS),
+            Map.entry("nausea", MobEffects.NAUSEA),
+            Map.entry("darkness", MobEffects.DARKNESS),
+            Map.entry("invisibility", MobEffects.INVISIBILITY),
+            Map.entry("glowing", MobEffects.GLOWING),
+            Map.entry("hunger", MobEffects.HUNGER),
+            Map.entry("resistance", MobEffects.RESISTANCE),
+            Map.entry("absorption", MobEffects.ABSORPTION),
+            Map.entry("fatigue", MobEffects.MINING_FATIGUE));
+
     /** Runs on the server thread. */
     static void command(UUID speakerId, String text) {
         ServerPlayer master = server.getPlayerList().getPlayer(speakerId);
@@ -62,14 +83,28 @@ public class TheVoice implements ModInitializer {
                 case "stop", "freeze" -> "stop";
                 case "come", "follow" -> "come";
                 case "leave", "run" -> "leave";
-                case "jump", "fly", "sleep", "drop", "look", "attack", "free", "burn", "faster" -> word;
+                case "jump", "fly", "sleep", "drop", "look", "attack", "free", "burn", "faster", "damage", "swing" -> word;
                 case "slow", "slower" -> "slow";
-                default -> null;
+                default -> EFFECTS.containsKey(word) ? word : null;
             };
             if (action != null) break;
         }
         if (action == null) return;
-        master.displayClientMessage(Component.literal("The Voice: " + action.toUpperCase(Locale.ROOT)), true);
+        ChatFormatting color = switch (action) {
+            case "damage", "attack", "burn" -> ChatFormatting.DARK_RED;
+            case "stop", "sleep", "slow" -> ChatFormatting.AQUA;
+            case "jump", "fly", "faster", "free" -> ChatFormatting.GREEN;
+            default -> ChatFormatting.GOLD;
+        };
+        // "xx" in OBFUSCATED style shows as flickering magic letters
+        Component title = Component.literal("xx ").withStyle(ChatFormatting.DARK_PURPLE, ChatFormatting.OBFUSCATED)
+                .append(Component.literal(action.toUpperCase(Locale.ROOT)).withStyle(style ->
+                        style.withColor(color).withBold(true).withObfuscated(false)))
+                .append(Component.literal(" xx").withStyle(ChatFormatting.DARK_PURPLE, ChatFormatting.OBFUSCATED));
+        master.connection.send(new ClientboundSetTitlesAnimationPacket(3, 20, 10));
+        master.connection.send(new ClientboundSetSubtitleTextPacket(Component.literal("\u2726 The Voice has spoken \u2726")
+                .withStyle(ChatFormatting.LIGHT_PURPLE, ChatFormatting.ITALIC)));
+        master.connection.send(new ClientboundSetTitleTextPacket(title));
 
         ServerLevel level = (ServerLevel) master.level();
         for (LivingEntity e : level.getEntitiesOfClass(LivingEntity.class,
@@ -86,6 +121,7 @@ public class TheVoice implements ModInitializer {
                     e.removeEffect(MobEffects.LEVITATION);
                     e.removeEffect(MobEffects.SPEED);
                     e.clearFire();
+                    EFFECTS.values().forEach(e::removeEffect);
                 }
                 case "jump" -> push(e, new Vec3(0, 0.7, 0));
                 case "fly" -> effect(e, new MobEffectInstance(MobEffects.LEVITATION, 60, 1));
@@ -97,6 +133,9 @@ public class TheVoice implements ModInitializer {
                 case "burn" -> e.igniteForSeconds(4);
                 case "faster" -> effect(e, new MobEffectInstance(MobEffects.SPEED, 200, 2));
                 case "slow" -> effect(e, new MobEffectInstance(MobEffects.SLOWNESS, 200, 2));
+                case "poison", "wither", "weakness", "strength", "regeneration", "blindness", "nausea",
+                        "darkness", "invisibility", "glowing", "hunger", "resistance", "absorption", "fatigue" ->
+                        effect(e, new MobEffectInstance(EFFECTS.get(action), 200, 1)); // 10 seconds, level II
                 default -> ORDERS.put(e, new Order(action, speakerId, 160));
             }
         }
@@ -160,6 +199,13 @@ public class TheVoice implements ModInitializer {
                                 .stream().min(Comparator.comparingDouble(e::distanceToSqr))
                                 .ifPresent(mob::setTarget);
                     }
+                }
+                case "damage" -> {
+                    e.invulnerableTime = 0; // lets the damage land every tick
+                    e.hurtServer((ServerLevel) e.level(), e.damageSources().magic(), 6.0f); // 3 hearts
+                }
+                case "swing" -> {
+                    if (e.tickCount % 8 == 0) e.swing(InteractionHand.MAIN_HAND, true);
                 }
                 default -> {}
             }
