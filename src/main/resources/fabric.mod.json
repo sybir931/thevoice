@@ -5,6 +5,7 @@
   "name": "The Voice",
   "entrypoints": {
     "main": ["com.thevoice.TheVoice"],
+    "client": ["com.thevoice.VoiceHud"],
     "voicechat": ["com.thevoice.VoicePlugin"]
   },
   "depends": {
